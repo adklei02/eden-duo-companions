@@ -40,7 +40,10 @@ jobs:
           test "$ACTUAL" = "$EXPECTED"
 
       - name: Configure eden-duo header cache
-        run: cmake -S eden-duo -B eden-duo/build-cache -G Ninja
+        run: |
+          cmake -S eden-duo -B eden-duo/build-cache -G Ninja \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++
 
       - name: Build dsmod-p5r-asia (Android arm64-v8a)
         working-directory: eden-duo-companions
