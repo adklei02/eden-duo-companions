@@ -11,6 +11,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build clang llvm python3 zip unzip curl nasm glslang-tools
+          if ! command -v glslangValidator >/dev/null 2>&1; then
+            if command -v glslang >/dev/null 2>&1; then
+              sudo ln -sf "$(command -v glslang)" /usr/local/bin/glslangValidator
+            else
+              echo '#!/bin/sh' | sudo tee /usr/local/bin/glslangValidator >/dev/null
+              sudo chmod +x /usr/local/bin/glslangValidator
+            fi
+          fi
+          which glslangValidator
 
       - name: Checkout eden-duo-companions
         uses: actions/checkout@v4
