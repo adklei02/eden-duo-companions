@@ -43,7 +43,8 @@ jobs:
         run: |
           cmake -S eden-duo -B eden-duo/build-cache -G Ninja \
             -DCMAKE_C_COMPILER=clang \
-            -DCMAKE_CXX_COMPILER=clang++
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DSDL_UNIX_CONSOLE_BUILD=ON
 
       - name: Build dsmod-p5r-asia (Android arm64-v8a)
         working-directory: eden-duo-companions
