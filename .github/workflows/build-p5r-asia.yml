@@ -10,7 +10,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build clang llvm python3 zip unzip curl nasm
+          sudo apt-get install -y cmake ninja-build clang llvm python3 zip unzip curl nasm glslang-tools
 
       - name: Checkout eden-duo-companions
         uses: actions/checkout@v4
