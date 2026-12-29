@@ -59,7 +59,10 @@ jobs:
             -DENABLE_QT=OFF \
             -DCMAKE_DISABLE_FIND_PACKAGE_zstd=ON \
             -DCMAKE_DISABLE_FIND_PACKAGE_ZSTD=ON \
-            -DCPM_DOWNLOAD_zstd=ON
+            -DCPM_DOWNLOAD_zstd=ON \
+            -DCMAKE_DISABLE_FIND_PACKAGE_lz4=ON \
+            -DCMAKE_DISABLE_FIND_PACKAGE_LZ4=ON \
+            -DCPM_DOWNLOAD_lz4=ON
 
       - name: Build dsmod-p5r-asia (Android arm64-v8a)
         working-directory: eden-duo-companions
