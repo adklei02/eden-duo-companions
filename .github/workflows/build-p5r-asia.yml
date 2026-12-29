@@ -41,6 +41,7 @@ jobs:
 
       - name: Configure eden-duo header cache
         run: |
+          echo "# skipped for header cache only" > eden-duo/externals/nx_tzdb/CMakeLists.txt
           cmake -S eden-duo -B eden-duo/build-cache -G Ninja \
             -DCMAKE_C_COMPILER=clang \
             -DCMAKE_CXX_COMPILER=clang++ \
