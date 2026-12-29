@@ -1,0 +1,71 @@
+name: Build P5R Asia Companion
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build clang llvm python3 zip unzip curl
+
+      - name: Checkout eden-duo-companions
+        uses: actions/checkout@v4
+        with:
+          ref: codex/p5r-asia-wide-1440
+          path: eden-duo-companions
+
+      - name: Checkout eden-duo
+        uses: actions/checkout@v4
+        with:
+          repository: igawa6/eden-duo
+          submodules: recursive
+          path: eden-duo
+
+      - name: Setup Android NDK r27c
+        run: |
+          curl -fLO "https://dl.google.com/android/repository/android-ndk-r27c-linux.zip"
+          unzip -q android-ndk-r27c-linux.zip -d "$RUNNER_TEMP"
+          rm -f android-ndk-r27c-linux.zip
+          echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r27c" >> "$GITHUB_ENV"
+
+      - name: Download and verify P5R_CHS.tsv
+        run: |
+          curl -fL "https://raw.githubusercontent.com/tge-was-taken/Atlus-Script-Tools/05483fe12f9c482ee17f38ded2e115f4c55015b3/Source/AtlusScriptLibrary/Charsets/P5R_CHS.tsv" -o "$RUNNER_TEMP/P5R_CHS.tsv"
+          EXPECTED="f29402d9813794ffa13cdbbcee07f044389a9fb6057554564eccd11ab6f2f83b"
+          ACTUAL=$(tr -d '\r' < "$RUNNER_TEMP/P5R_CHS.tsv" | sha256sum | awk '{print $1}')
+          test "$ACTUAL" = "$EXPECTED"
+
+      - name: Configure eden-duo header cache
+        run: cmake -S eden-duo -B eden-duo/build-cache -G Ninja
+
+      - name: Build dsmod-p5r-asia (Android arm64-v8a)
+        working-directory: eden-duo-companions
+        run: |
+          cmake -S native/modules -B build-android -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_static \
+            -DEDEN_SOURCE_ROOT="$GITHUB_WORKSPACE/eden-duo" \
+            -DEDEN_P5R_ASIA_CHARSET_TSV="$RUNNER_TEMP/P5R_CHS.tsv"
+          ninja -C build-android dsmod-p5r-asia
+
+      - name: Strip and package
+        working-directory: eden-duo-companions
+        run: |
+          SO_PATH=$(find build-android -name "01004B10157F2000.so" | head -n 1)
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" "$SO_PATH"
+          python3 tools/p5r/build_asia_package.py \
+            --output dist \
+            --module "android-arm64-v8a=$SO_PATH"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: p5r-asia-dsmod
+          path: eden-duo-companions/dist/01004B10157F2000-*.dsmod.zip
