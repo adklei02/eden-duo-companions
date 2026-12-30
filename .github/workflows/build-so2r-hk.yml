@@ -10,16 +10,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build clang llvm python3 zip unzip curl nasm glslang-tools
-          if ! command -v glslangValidator >/dev/null 2>&1; then
-            if command -v glslang >/dev/null 2>&1; then
-              sudo ln -sf "$(command -v glslang)" /usr/local/bin/glslangValidator
-            else
-              echo '#!/bin/sh' | sudo tee /usr/local/bin/glslangValidator >/dev/null
-              sudo chmod +x /usr/local/bin/glslangValidator
-            fi
-          fi
-          which glslangValidator
+          sudo apt-get install -y clang lld llvm python3
 
       - name: Checkout eden-duo-companions (PR #102 Star Ocean HK)
         run: |
@@ -33,36 +24,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: igawa6/eden-duo
-          submodules: recursive
           path: eden-duo
 
-      - name: Setup Android NDK r27c
-        run: |
-          curl -fLO "https://dl.google.com/android/repository/android-ndk-r27c-linux.zip"
-          unzip -q android-ndk-r27c-linux.zip -d "$RUNNER_TEMP"
-          rm -f android-ndk-r27c-linux.zip
-          echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r27c" >> "$GITHUB_ENV"
-
-      - name: Configure eden-duo header cache
-        run: |
-          echo "# skipped for header cache only" > eden-duo/externals/nx_tzdb/CMakeLists.txt
-          cmake -S eden-duo -B eden-duo/build-cache -G Ninja \
-            -DCMAKE_C_COMPILER=clang \
-            -DCMAKE_CXX_COMPILER=clang++ \
-            -DSDL_UNIX_CONSOLE_BUILD=ON \
-            -DYUZU_DOWNLOAD_TIME_ZONE_DATA=OFF \
-            -DENABLE_QT=OFF \
-            -DCMAKE_DISABLE_FIND_PACKAGE_zstd=ON \
-            -DCMAKE_DISABLE_FIND_PACKAGE_ZSTD=ON \
-            -DCPM_DOWNLOAD_zstd=ON \
-            -DCMAKE_DISABLE_FIND_PACKAGE_lz4=ON \
-            -DCMAKE_DISABLE_FIND_PACKAGE_LZ4=ON \
-            -DCPM_DOWNLOAD_lz4=ON
-
-      - name: Inspect SO2R build scripts
+      - name: Build and package SO2R HK companion
         working-directory: eden-duo-companions
         run: |
-          echo "=== tools/so2r/build_module.sh ==="
-          cat tools/so2r/build_module.sh
-          echo "=== tools/so2r/make_package.sh ==="
-          cat tools/so2r/make_package.sh
+          tools/so2r/make_package.sh "$GITHUB_WORKSPACE/eden-duo" --region hk
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: so2r-hk-dsmod
+          path: eden-duo-companions/dist/0100C5601A2E2000-*.dsmod.zip
