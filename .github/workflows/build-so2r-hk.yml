@@ -59,14 +59,10 @@ jobs:
             -DCMAKE_DISABLE_FIND_PACKAGE_LZ4=ON \
             -DCPM_DOWNLOAD_lz4=ON
 
-      - name: Inspect SO2R files and README
+      - name: Inspect SO2R build scripts
         working-directory: eden-duo-companions
         run: |
-          echo "=== tools/so2r ==="
-          ls -la tools/so2r/
-          echo "=== tools/so2r/README.md (if exists) ==="
-          cat tools/so2r/README.md 2>/dev/null || true
-          echo "=== packages matching so2 / star ==="
-          ls -la packages/ | grep -iE 'so2|star|ocean' || true
-          echo "=== so2r package README (if exists) ==="
-          find packages -iname "*so2*" -o -iname "*star*ocean*" | head -n 10
+          echo "=== tools/so2r/build_module.sh ==="
+          cat tools/so2r/build_module.sh
+          echo "=== tools/so2r/make_package.sh ==="
+          cat tools/so2r/make_package.sh
