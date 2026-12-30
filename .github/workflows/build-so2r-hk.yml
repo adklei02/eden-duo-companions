@@ -59,35 +59,14 @@ jobs:
             -DCMAKE_DISABLE_FIND_PACKAGE_LZ4=ON \
             -DCPM_DOWNLOAD_lz4=ON
 
-      - name: Configure native/modules (Android arm64-v8a) & list SO2R targets
+      - name: Inspect SO2R files and README
         working-directory: eden-duo-companions
         run: |
-          cmake -S native/modules -B build-android -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-26 \
-            -DANDROID_STL=c++_static \
-            -DEDEN_SOURCE_ROOT="$GITHUB_WORKSPACE/eden-duo"
-          echo "=== Available dsmod targets ==="
-          ninja -C build-android -t targets | grep -iE 'dsmod|star|so2' || true
-          echo "=== Tools directory ==="
-          ls -la tools/
-
-      - name: Build SO2R HK target (Android arm64-v8a)
-        working-directory: eden-duo-companions
-        run: |
-          TARGET=$(ninja -C build-android -t targets | awk -F: '/^dsmod-(so2|star)/ {print $1; exit}')
-          echo "Detected target: $TARGET"
-          ninja -C build-android "$TARGET"
-          SO_PATH=$(find build-android -maxdepth 2 -name "*.so" | head -n 1)
-          echo "Built SO: $SO_PATH"
-          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-all "$SO_PATH"
-          mkdir -p dist
-          cp "$SO_PATH" dist/
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: so2r-hk-output
-          path: eden-duo-companions/dist/*
+          echo "=== tools/so2r ==="
+          ls -la tools/so2r/
+          echo "=== tools/so2r/README.md (if exists) ==="
+          cat tools/so2r/README.md 2>/dev/null || true
+          echo "=== packages matching so2 / star ==="
+          ls -la packages/ | grep -iE 'so2|star|ocean' || true
+          echo "=== so2r package README (if exists) ==="
+          find packages -iname "*so2*" -o -iname "*star*ocean*" | head -n 10
