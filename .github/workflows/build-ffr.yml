@@ -1,0 +1,94 @@
+name: Build FF Resonance Companion
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build clang llvm python3 zip unzip curl nasm glslang-tools
+          if ! command -v glslangValidator >/dev/null 2>&1; then
+            if command -v glslang >/dev/null 2>&1; then
+              sudo ln -sf "$(command -v glslang)" /usr/local/bin/glslangValidator
+            else
+              echo '#!/bin/sh' | sudo tee /usr/local/bin/glslangValidator >/dev/null
+              sudo chmod +x /usr/local/bin/glslangValidator
+            fi
+          fi
+
+      - name: Checkout eden-duo-companions
+        uses: actions/checkout@v4
+        with:
+          ref: codex/p5r-asia-wide-1440
+          path: eden-duo-companions
+
+      - name: Checkout eden-duo
+        uses: actions/checkout@v4
+        with:
+          repository: igawa6/eden-duo
+          submodules: recursive
+          path: eden-duo
+
+      - name: Setup Android NDK r27c
+        run: |
+          curl -fLO "https://dl.google.com/android/repository/android-ndk-r27c-linux.zip"
+          unzip -q android-ndk-r27c-linux.zip -d "$RUNNER_TEMP"
+          rm -f android-ndk-r27c-linux.zip
+          echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r27c" >> "$GITHUB_ENV"
+
+      - name: Configure eden-duo header cache
+        run: |
+          echo "# skipped for header cache only" > eden-duo/externals/nx_tzdb/CMakeLists.txt
+          cmake -S eden-duo -B eden-duo/build-cache -G Ninja \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DSDL_UNIX_CONSOLE_BUILD=ON \
+            -DYUZU_DOWNLOAD_TIME_ZONE_DATA=OFF \
+            -DENABLE_QT=OFF \
+            -DCMAKE_DISABLE_FIND_PACKAGE_zstd=ON \
+            -DCMAKE_DISABLE_FIND_PACKAGE_ZSTD=ON \
+            -DCPM_DOWNLOAD_zstd=ON \
+            -DCMAKE_DISABLE_FIND_PACKAGE_lz4=ON \
+            -DCMAKE_DISABLE_FIND_PACKAGE_LZ4=ON \
+            -DCPM_DOWNLOAD_lz4=ON
+
+      - name: Build dsmod-ffr (Linux x86_64)
+        working-directory: eden-duo-companions
+        run: |
+          cmake -S native/modules -B build-linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DEDEN_SOURCE_ROOT="$GITHUB_WORKSPACE/eden-duo"
+          ninja -C build-linux dsmod-ffr
+          llvm-strip --strip-all -o ffr-linux.so build-linux/0100606026F12000.so
+
+      - name: Build dsmod-ffr (Android arm64-v8a)
+        working-directory: eden-duo-companions
+        run: |
+          cmake -S native/modules -B build-android -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_static \
+            -DEDEN_SOURCE_ROOT="$GITHUB_WORKSPACE/eden-duo"
+          ninja -C build-android dsmod-ffr
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+            --strip-all -o ffr-android.so build-android/0100606026F12000.so
+
+      - name: Package FFR companion
+        working-directory: eden-duo-companions
+        run: |
+          GAMES="ffr" FFR_LINUX_SO="$PWD/ffr-linux.so" FFR_ANDROID_SO="$PWD/ffr-android.so" \
+            tools/build_release.sh dist
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffr-dsmod
+          path: eden-duo-companions/dist/*.dsmod.zip
