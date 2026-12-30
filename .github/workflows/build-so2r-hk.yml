@@ -1,0 +1,93 @@
+name: Build Star Ocean 2R HK Companion
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build clang llvm python3 zip unzip curl nasm glslang-tools
+          if ! command -v glslangValidator >/dev/null 2>&1; then
+            if command -v glslang >/dev/null 2>&1; then
+              sudo ln -sf "$(command -v glslang)" /usr/local/bin/glslangValidator
+            else
+              echo '#!/bin/sh' | sudo tee /usr/local/bin/glslangValidator >/dev/null
+              sudo chmod +x /usr/local/bin/glslangValidator
+            fi
+          fi
+          which glslangValidator
+
+      - name: Checkout eden-duo-companions (PR #102 Star Ocean HK)
+        run: |
+          git init eden-duo-companions
+          cd eden-duo-companions
+          git remote add origin https://github.com/igawa6/eden-duo-companions.git
+          git fetch --depth=1 origin pull/102/head:so2r-hk
+          git checkout so2r-hk
+
+      - name: Checkout eden-duo
+        uses: actions/checkout@v4
+        with:
+          repository: igawa6/eden-duo
+          submodules: recursive
+          path: eden-duo
+
+      - name: Setup Android NDK r27c
+        run: |
+          curl -fLO "https://dl.google.com/android/repository/android-ndk-r27c-linux.zip"
+          unzip -q android-ndk-r27c-linux.zip -d "$RUNNER_TEMP"
+          rm -f android-ndk-r27c-linux.zip
+          echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r27c" >> "$GITHUB_ENV"
+
+      - name: Configure eden-duo header cache
+        run: |
+          echo "# skipped for header cache only" > eden-duo/externals/nx_tzdb/CMakeLists.txt
+          cmake -S eden-duo -B eden-duo/build-cache -G Ninja \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DSDL_UNIX_CONSOLE_BUILD=ON \
+            -DYUZU_DOWNLOAD_TIME_ZONE_DATA=OFF \
+            -DENABLE_QT=OFF \
+            -DCMAKE_DISABLE_FIND_PACKAGE_zstd=ON \
+            -DCMAKE_DISABLE_FIND_PACKAGE_ZSTD=ON \
+            -DCPM_DOWNLOAD_zstd=ON \
+            -DCMAKE_DISABLE_FIND_PACKAGE_lz4=ON \
+            -DCMAKE_DISABLE_FIND_PACKAGE_LZ4=ON \
+            -DCPM_DOWNLOAD_lz4=ON
+
+      - name: Configure native/modules (Android arm64-v8a) & list SO2R targets
+        working-directory: eden-duo-companions
+        run: |
+          cmake -S native/modules -B build-android -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_static \
+            -DEDEN_SOURCE_ROOT="$GITHUB_WORKSPACE/eden-duo"
+          echo "=== Available dsmod targets ==="
+          ninja -C build-android -t targets | grep -iE 'dsmod|star|so2' || true
+          echo "=== Tools directory ==="
+          ls -la tools/
+
+      - name: Build SO2R HK target (Android arm64-v8a)
+        working-directory: eden-duo-companions
+        run: |
+          TARGET=$(ninja -C build-android -t targets | awk -F: '/^dsmod-(so2|star)/ {print $1; exit}')
+          echo "Detected target: $TARGET"
+          ninja -C build-android "$TARGET"
+          SO_PATH=$(find build-android -maxdepth 2 -name "*.so" | head -n 1)
+          echo "Built SO: $SO_PATH"
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-all "$SO_PATH"
+          mkdir -p dist
+          cp "$SO_PATH" dist/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: so2r-hk-output
+          path: eden-duo-companions/dist/*
